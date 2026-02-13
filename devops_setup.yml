@@ -1,0 +1,273 @@
+---
+- name: DevOps Workstation Setup
+  hosts: all
+  become: yes
+
+  vars:
+    node_version: "20.x"
+
+  tasks:
+
+    - name: Update apt cache
+      apt:
+        update_cache: yes
+
+    - name: Upgrade system packages
+      apt:
+        upgrade: dist
+
+    # -------------------------
+    # Git
+    # -------------------------
+    - name: Install Git
+      apt:
+        name: git
+        state: present
+
+    # -------------------------
+    # Docker
+    # -------------------------
+    - name: Install required packages for Docker
+      apt:
+        name:
+          - ca-certificates
+          - curl
+          - gnupg
+        state: present
+
+    - name: Add Docker GPG key
+      shell: |
+        install -m 0755 -d /etc/apt/keyrings
+        curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+      args:
+        creates: /etc/apt/keyrings/docker.gpg
+
+    - name: Add Docker repository (fixed arch + codename)
+      copy:
+        dest: /etc/apt/sources.list.d/docker.list
+        content: |
+          deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu {{ ansible_lsb.codename }} stable
+
+    - name: Update apt cache after adding Docker repo
+      apt:
+        update_cache: yes
+
+    - name: Install Docker Engine
+      apt:
+        name:
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-buildx-plugin
+          - docker-compose-plugin
+        state: present
+
+    - name: Add current user to docker group
+      user:
+        name: "{{ ansible_env.USER }}"
+        groups: docker
+        append: yes
+
+    # -------------------------
+    # kubectl
+    # -------------------------
+    - name: Install kubectl via snap
+      snap:
+        name: kubectl
+        classic: yes
+        state: present
+
+    # -------------------------
+    # Minikube
+    # -------------------------
+    - name: Download Minikube binary
+      get_url:
+        url: https://storage.googleapis.com/minikube/releases/latest/minikube-linux-amd64
+        dest: /usr/local/bin/minikube
+        mode: '0755'
+
+    # -------------------------
+    # Helm
+    # -------------------------
+    - name: Install Helm
+      shell: |
+        curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+      args:
+        creates: /usr/local/bin/helm
+
+    # -------------------------
+    # Terraform
+    # -------------------------
+    - name: Install HashiCorp GPG
+      apt:
+        name:
+          - gnupg
+          - software-properties-common
+        state: present
+
+    - name: Add HashiCorp GPG key
+      shell: |
+        wget -O- https://apt.releases.hashicorp.com/gpg | gpg --dearmor > /usr/share/keyrings/hashicorp.gpg
+      args:
+        creates: /usr/share/keyrings/hashicorp.gpg
+
+    - name: Add HashiCorp repo
+      copy:
+        dest: /etc/apt/sources.list.d/hashicorp.list
+        content: |
+          deb [signed-by=/usr/share/keyrings/hashicorp.gpg] https://apt.releases.hashicorp.com {{ ansible_lsb.codename }} main
+
+    - name: Update apt cache after HashiCorp repo
+      apt:
+        update_cache: yes
+
+    - name: Install Terraform
+      apt:
+        name: terraform
+        state: present
+
+    # -------------------------
+    # Ansible
+    # -------------------------
+    - name: Install Ansible
+      apt:
+        name: ansible
+        state: present
+
+    # -------------------------
+    # Python
+    # -------------------------
+    - name: Install Python tools
+      apt:
+        name:
+          - python3
+          - python3-pip
+          - python3-venv
+        state: present
+
+    # -------------------------
+    # Node.js
+    # -------------------------
+    - name: Add NodeSource repo
+      shell: curl -fsSL https://deb.nodesource.com/setup_{{ node_version }} | bash -
+
+      
+
+    - name: Install Node.js
+      apt:
+        name: nodejs
+        state: present
+
+    # -------------------------
+    # Useful utilities
+    # -------------------------
+    - name: Install useful tools
+      apt:
+        name:
+          - htop
+          - tmux
+          - jq
+          - unzip
+          - wget
+          - curl
+          - net-tools
+        state: present
+
+    # -------------------------
+    # Zsh + Oh My Zsh
+    # -------------------------
+    - name: Install Zsh
+      apt:
+        name: zsh
+        state: present
+
+    - name: Change default shell to zsh
+      user:
+        name: "{{ ansible_env.USER }}"
+        shell: /usr/bin/zsh
+
+    - name: Install Oh My Zsh
+      become: false
+      shell: |
+        sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended
+      args:
+        creates: ~/.oh-my-zsh
+
+    - name: Enable useful Oh My Zsh plugins
+      become: false
+      lineinfile:
+        path: ~/.zshrc
+        regexp: '^plugins='
+        line: 'plugins=(git docker kubectl terraform ansible)'
+
+    # -------------------------
+    # VS Code
+    # -------------------------
+    - name: Install Microsoft GPG key
+      shell: |
+        wget -qO- https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor > /usr/share/keyrings/packages.microsoft.gpg
+      args:
+        creates: /usr/share/keyrings/packages.microsoft.gpg
+
+    - name: Add VS Code repository
+      copy:
+        dest: /etc/apt/sources.list.d/vscode.list
+        content: |
+          deb [arch={{ ansible_architecture }} signed-by=/usr/share/keyrings/packages.microsoft.gpg] https://packages.microsoft.com/repos/code stable main
+
+
+    - name: Update apt cache after VS Code repo
+      apt:
+        update_cache: yes
+
+    - name: Install VS Code
+      apt:
+        name: code
+        state: present
+
+    - name: Install VS Code DevOps extensions
+      become: false
+      shell: |
+        code --install-extension ms-azuretools.vscode-docker
+        code --install-extension ms-kubernetes-tools.vscode-kubernetes-tools
+        code --install-extension hashicorp.terraform
+        code --install-extension redhat.ansible
+        code --install-extension redhat.vscode-yaml
+        code --install-extension eamodio.gitlens
+        code --install-extension esbenp.prettier-vscode
+        code --install-extension usernamehw.errorlens
+        code --install-extension mads-hartmann.bash-ide-vscode
+      
+
+    # -------------------------
+    # Docker Rootless Mode
+    # -------------------------
+    - name: Install Docker rootless dependencies
+      apt:
+        name:
+          - uidmap
+          - dbus-user-session
+        state: present
+
+    - name: Enable Docker rootless for user
+      become: false
+      shell: |
+        export XDG_RUNTIME_DIR=/run/user/$(id -u)
+        dockerd-rootless-setuptool.sh install
+      args:
+        creates: ~/.config/docker
+
+    - name: Add rootless Docker env to .zshrc
+      become: false
+      lineinfile:
+        path: ~/.zshrc
+        line: 'export PATH=/usr/bin:$PATH'
+        insertafter: EOF
+
+    - name: Add DOCKER_HOST env to .zshrc
+      become: false
+      lineinfile:
+        path: ~/.zshrc
+        line: 'export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock'
+        insertafter: EOF
+

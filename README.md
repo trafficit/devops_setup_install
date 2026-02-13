@@ -85,7 +85,7 @@ Sudo privileges
 Usage
 1. Clone the repository
 bash
-git clone https://github.com/your/repo.git
+git clone [https://github.com/your/repo.git](https://github.com/trafficit/devops_setup_install/blob/main/devops_setup.yml)
 cd repo
 2. Run the playbook
 bash
